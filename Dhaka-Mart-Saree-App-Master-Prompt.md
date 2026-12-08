@@ -1,6 +1,6 @@
 # DHAKA MART — SAREE SHOPPING APP: MASTER PROMPT
 
-> **How to use this prompt:** Copy this whole file and paste it into an AI app-builder / design tool (Figma AI, v0, AI Studio, or any AI that builds apps from a prompt). Attach the two data files listed in the **Data** section at the end (the Excel file with the real products, and the images ZIP). Then ask the tool to build the app exactly as described below. Do not let the tool invent products, prices, fabrics or policies — everything it shows must come from the attached Excel file.
+> **How to use this prompt:** Copy this whole file and paste it to an AI agent that has a **Kotlin + Rust Android toolchain and GitHub access** (the same kind of agent that builds the user's other Android apps — Movie House, Vellum — with GitHub Actions auto-release). **Do NOT use AI Studio for this prompt** — AI Studio is web-only, it cannot build Kotlin/Rust and cannot produce an APK; it will silently turn the app into a React website instead. Attach the data files listed in the **Data** section at the end (the Excel file, the images folder, and `api/products.json`). Then ask the agent to build the app exactly as described below. Do not let the agent invent products, prices, fabrics or policies — everything it shows must come from the attached data files.
 
 ---
 
@@ -21,25 +21,30 @@ Build a complete mobile shopping app for **Dhaka Mart** (dhakamart.fashion) — 
 
 ---
 
-## 2. TECH STACK — RUST (THE WHOLE APP IS BUILT IN RUST)
+## 2. TECH STACK — KOTLIN UI + RUST CORE (ANDROID APK, GITHUB AUTO-RELEASE)
 
-**This is a hard requirement: the entire app is built in Rust. Do not use React Native, Flutter, Kotlin, Swift, or JavaScript for the app.**
+**This is a hard requirement: the app is a native Android app built in Kotlin + Rust. Do not use React, React Native, Flutter, Dioxus, Swift, or JavaScript for the app. Do not turn it into a website.**
 
-- **UI / app:** **Dioxus** (Rust, cross-platform mobile UI). Build the whole interface in Dioxus components. Use **shared Rust types/models** for everything — `Product`, `Category`, `CartItem`, `Order`, `Address`, `Outlet` — defined once in a shared Rust crate and used by both the UI and the backend, so the app and the API can never disagree about a product, a price, or an order.
-- **Backend API:** **Rust — Axum + Tokio + serde_json.** The backend serves the product catalogue, search, cart, orders and outlet data as JSON. It serves the real product data from the attached Excel file (converted to JSON — see the **Data** section). Endpoints must include at minimum: `GET /products`, `GET /products/{sku}`, `GET /categories`, `GET /search?q=`, `POST /orders`, `GET /orders/{id}`, `GET /outlets`.
-- **Data sync / scraper:** Keep the catalogue fresh with a sync job in **Rust** (reqwest + scraper) — or Python if Rust is genuinely blocked for one step — that re-reads the live dhakamart.fashion product pages and updates the product JSON. It must never invent a product, price, fabric or SKU: every field comes from the live page or is left blank.
-- **Platform:** **Android first (APK)** from this one Rust codebase, **iOS later** from the same codebase. Do not write two apps. All Dioxus UI must be built mobile-first for a **390 × 844 px** phone frame.
-- **Styling in Dioxus:** Implement the white neumorphism theme below (Section 5) as Rust/Dioxus style constants — colour tokens, shadow tokens and radius tokens defined once in code (e.g. a `theme.rs` module) and reused by every component. No hard-coded colours inside individual screens.
-- **State:** Cart, wishlist, orders and addresses are Rust state (Dioxus signals / shared store), persisted on the device. Guest checkout works with no account; logged-in checkout pre-fills the saved address.
+- **UI / app:** **Kotlin + Jetpack Compose.** Build the whole interface in Compose — all 32 screens, bottom navigation, product cards, checkout flow. Shared Kotlin models for everything — `Product`, `Category`, `CartItem`, `Order`, `Address`, `Outlet` — defined once and used by every screen, so the app can never disagree with itself about a product, a price, or an order.
+- **Rust core:** a **Rust library crate** compiled with cargo-ndk and called from Kotlin through **JNI** — the same pattern as the user's Vellum keyboard (`libvellum_core.so`): the Rust core owns the product catalogue loading, search scoring, price formatting and order validation, so the logic is fast, shared and testable in Rust. Kotlin owns the UI only; all catalogue/search rules live in Rust.
+- **Backend API / data:** **Rust — Axum + Tokio + serde_json** serves the catalogue as JSON when online (`GET /products`, `GET /products/{sku}`, `GET /categories`, `GET /search?q=`, `POST /orders`, `GET /orders/{id}`, `GET /outlets`). The app ALSO bundles `api/products.json` locally, so the catalogue works offline and syncs from the API when online. A sync job (Rust `reqwest`, or the existing Python scraper) re-reads the live dhakamart.fashion product pages and updates the product JSON — it must never invent a product, price, fabric or SKU: every field comes from the live page or is left blank.
+- **Platform:** **Android first (APK)** from this one codebase. All UI is mobile-first for a **390 × 844 px** phone frame. Application ID: `com.dhakamart.sareeapp`. `minSdk 26`, `targetSdk 34`, AGP 8.x, Kotlin 1.9.x.
+- **Styling:** Implement the light-red neumorphism theme below (Section 5) as Compose theme constants — colour tokens, shadow tokens and radius tokens defined once in code (e.g. a `Theme.kt` object) and reused by every component. No hard-coded colours inside individual screens.
+- **State:** Cart, wishlist, orders and addresses are Kotlin state (Compose `StateFlow` / ViewModel), persisted on the device (DataStore). Guest checkout works with no account; logged-in checkout pre-fills the saved address.
 
----
+### 2.1 GitHub Actions — build the APK and release it (hard requirement, same as the user's other apps)
+
+- **Repo:** `sakiburrahman263967/dhaka-mart-saree-app`, branch `main`.
+- **Workflow:** `.github/workflows/android.yml` — on every push to `main`: set up JDK 17, Android SDK, Rust toolchain + `cargo-ndk`; run `./gradlew assembleDebug`; upload the `arm64-v8a` APK as a build artefact; then **auto-create a GitHub Release** (tag `v1.0.N`, auto-incremented) with the APK attached, so the user can download and install it straight from GitHub. This is exactly how the user's Movie House (`house` repo) and Vellum apps release their APKs — copy that workflow pattern, do not invent a new one.
+- **Signing:** debug-signed APK from CI (fresh key each run) — the release notes must say "uninstall the old APK first if install fails".
+- **Do not** commit `local.properties`, `*.keystore`, or the `build/` output. Do not break the workflow file's existing steps when editing it.
 
 ## 3. INFORMATION ARCHITECTURE — ALL 32 SCREENS
 
 Build every screen below. Every screen has one job; no screen does two jobs. Bottom navigation (5 tabs, on every main screen): **Home · Categories · Search · Wishlist · Account**. Cart is a top-bar icon with a count badge, not a tab.
 
 ### Onboarding
-1. **Splash** — Maroon Dhaka Mart logo on a white raised surface, small tagline "Luxury Fashion & Lifestyle" in charcoal, thin gold loading bar. Auto-advances in 2 seconds.
+1. **Splash** — Deep classic red Dhaka Mart logo on a white raised surface, small tagline "Luxury Fashion & Lifestyle" in charcoal, thin gold loading bar. Auto-advances in 2 seconds.
 2. **Onboarding 1** — "Sarees for every occasion" — swipeable intro, Skip (top-right).
 3. **Onboarding 2** — "Order online, pay your way" — bKash / Nagad / COD.
 4. **Onboarding 3** — "Visit our outlets" — Dhanmondi, Mirpur, Uttara. Button: Start Shopping.
@@ -106,31 +111,31 @@ Build every screen below. Every screen has one job; no screen does two jobs. Bot
 
 ---
 
-## 5. UI THEME — WHITE NEUMORPHISM (FULL DESIGN SYSTEM)
+## 5. UI THEME — LIGHT-RED NEUMORPHISM, OLD CLASSIC VIBE (FULL DESIGN SYSTEM)
 
-**Look and feel:** white neumorphism — soft, clean, calm, like a white saree with a thin maroon-and-gold border. The whole app is white / near-white, cards and surfaces are the same colour as the background, and depth comes only from soft shadows, never from borders or coloured fills. Maroon and gold are accents only — button text, prices, icons, badges — never large fills. No bright neon colours, no hard outlines.
+**Look and feel:** light-red neumorphism with an old-classic vibe — soft, warm, calm, like a classic red saree with a thin gold border. The whole app is light red / near-red, cards and surfaces are the same colour as the background, and depth comes only from soft shadows, never from borders or coloured fills. Deep classic red and gold are accents — button text, prices, icons, badges, thin rules — never large flat fills. Headings use a classic serif (Playfair Display) for the old-classic feel; body text stays clean and readable. No bright neon colours, no hard outlines.
 
-### 5.1 Colour palette (exact tokens — implement as constants in `theme.rs`)
+### 5.1 Colour palette (exact tokens — implement as constants in `Theme.kt`)
 
 | Token | Hex | Use |
 |---|---|---|
-| Background / Surface | `#F2F3F5` | App background AND all cards, sheets, buttons, nav — same colour everywhere. A card is visible only because of its soft shadow, never because of a border or a different fill. |
-| Shadow — Light | `#FFFFFF` | Light half of every neumorphic shadow (top-left). Also product-photo background. |
-| Shadow — Dark | `#D1D9E6` | Dark half of every neumorphic shadow (bottom-right). |
-| Accent — Maroon | `#6B0F2B` | Primary CTA text, price text, active icons, logo. Accent only — never a large fill. |
-| Accent — Gold | `#C9A227` | Star ratings, NEW badge dot, thin banner edge, logo accent. Sparingly. Never for body text. |
+| Background / Surface | `#FBEDEA` | App background AND all cards, sheets, buttons, nav — same light-red colour everywhere. A card is visible only because of its soft shadow, never because of a border or a different fill. |
+| Shadow — Light | `#FFF6F4` | Light half of every neumorphic shadow (top-left). Also product-photo background. |
+| Shadow — Dark | `#E3C4BE` | Dark half of every neumorphic shadow (bottom-right), red-tinted so the shadow feels warm, not grey. |
+| Accent — Deep Classic Red | `#A31621` | Primary CTA text, price text, active icons, logo. Accent only — never a large fill. |
+| Accent — Gold | `#C9A227` | Star ratings, NEW badge dot, thin banner edge, classic divider rules, logo accent. Sparingly. Never for body text. |
 | Text — Charcoal | `#222222` | Headings and body text. |
-| Text — Muted | `#555555` | Secondary text, captions, old prices (strikethrough). Dark enough to read on white — never light grey. |
+| Text — Muted | `#555555` | Secondary text, captions, old prices (strikethrough). Dark enough to read on light red — never light grey. |
 | Success — Green | `#1E7B34` | "In Stock", Delivered, success messages (text / small icon only). |
 | Alert — Red | `#C62828` | "Out of Stock", errors, remove/delete (text / small icon only). |
-| Sale — Orange | `#E65100` | Sale badge text only ("−40%"), bold, on a white raised chip. |
+| Sale — Orange | `#E65100` | Sale badge text only ("−40%"), bold, on a light-red raised chip. |
 
-### 5.2 Typography
+### 5.2 Typography — old classic vibe
 
 | Style | Font (suggested) | Size / Weight | Use |
 |---|---|---|---|
-| Display / hero | Playfair Display or Poppins Bold | 28 sp / Bold | Onboarding headlines, hero banner text. |
-| Heading 1 | Poppins SemiBold | 20 sp / 600 | Screen titles (Home sections, Category name). |
+| Display / hero | Playfair Display Bold (classic serif — required for the old-classic vibe) | 28 sp / Bold | Onboarding headlines, hero banner text, screen titles. |
+| Heading 1 | Playfair Display SemiBold | 20 sp / 600 | Screen titles (Home sections, Category name). |
 | Heading 2 | Poppins SemiBold | 16 sp / 600 | Section titles, product name on detail page. |
 | Body | Inter / Poppins Regular | 14 sp / 400 | Descriptions, list text. |
 | Caption | Inter Regular | 12 sp / 400 | SKU, fabric, delivery notes, timestamps. |
@@ -146,55 +151,53 @@ Bangla text (where used): Noto Sans Bengali, same sizes as the English style it 
 
 | Shadow token | Effect (CSS) | Use |
 |---|---|---|
-| **Neu / Raised** | `6px 6px 12px #D1D9E6, -6px -6px 12px #FFFFFF` | Default state — product cards, buttons, chips, nav bar. |
-| **Neu / Pressed** (inset) | `inset 4px 4px 8px #D1D9E6, inset -4px -4px 8px #FFFFFF` | Pressed / selected state — active bottom-nav pill, selected chip, pressed button, search bar. |
-| **Neu / Small** | `3px 3px 6px #D1D9E6, -3px -3px 6px #FFFFFF` | Small elements — badges, steppers, icon buttons, toggles. |
-| **Neu / Large** | `8px 8px 16px #D1D9E6, -8px -8px 16px #FFFFFF` | Hero banner, bottom sheets, order-success card. |
+| **Neu / Raised** | `6px 6px 12px #E3C4BE, -6px -6px 12px #FFF6F4` | Default state — product cards, buttons, chips, nav bar. |
+| **Neu / Pressed** (inset) | `inset 4px 4px 8px #E3C4BE, inset -4px -4px 8px #FFF6F4` | Pressed / selected state — active bottom-nav pill, selected chip, pressed button, search bar. |
+| **Neu / Small** | `3px 3px 6px #E3C4BE, -3px -3px 6px #FFF6F4` | Small elements — badges, steppers, icon buttons, toggles. |
+| **Neu / Large** | `8px 8px 16px #E3C4BE, -8px -8px 16px #FFF6F4` | Hero banner, bottom sheets, order-success card. |
 
 - **Rules:** never add a border to a neumorphic surface; never use a coloured fill on a card or button; a surface is raised OR inset, never both at once; the same token is used everywhere for the same state, so the whole app feels like one material.
 
 ### 5.4 Components — neumorphic versions
 
-- **Buttons:** Primary — white raised surface (`Neu / Raised`), **maroon bold text**, radius 24 px, height 48 px, full width on checkout screens. Maroon TEXT, not a maroon fill: a solid maroon block would break the soft-white system and dominate the screen, while maroon text on a raised white button still reads clearly as the main action — and on press it sinks in with `Neu / Pressed`, so the tap is always visible. Secondary — white raised surface, charcoal text. Ghost — text only, maroon, no shadow. Disabled — flat surface, grey text (#9AA0A6), no shadow.
-- **Chips:** raised, radius 24 px; selected = `Neu / Pressed` inset + maroon bold text.
-- **Badges:** small soft raised chips — NEW (white raised, small gold dot + charcoal text), Sale −40% (white raised, orange bold text), Out of Stock (flat chip, red text, button disabled).
-- **Product card anatomy (top to bottom):** background `#F2F3F5` (same as the page), `Neu / Raised`, radius 20 px → photo (3:4, radius 16 px) → wishlist heart (top-right over photo, small white raised circle) → badge (top-left) → product name (2 lines max, charcoal) → fabric/colour line (muted #555555) → price (bold maroon) + old price struck through (if on sale) → small "In Stock" (green) or "Out of Stock" (red) line.
-- **Bottom navigation:** white surface, 5 tabs with icon + label; active tab = inset pill (`Neu / Pressed`) + maroon icon and label; inactive tabs charcoal/grey icons.
+- **Buttons:** Primary — light-red raised surface (`Neu / Raised`), **deep classic red bold text**, radius 24 px, height 48 px, full width on checkout screens. Deep-red TEXT, not a red fill: a solid red block would break the soft light-red system and dominate the screen, while deep-red text on a raised light-red button still reads clearly as the main action — and on press it sinks in with `Neu / Pressed`, so the tap is always visible. Secondary — light-red raised surface, charcoal text. Ghost — text only, deep classic red, no shadow. Disabled — flat surface, grey text (#9AA0A6), no shadow.
+- **Chips:** raised, radius 24 px; selected = `Neu / Pressed` inset + deep classic red bold text.
+- **Badges:** small soft raised chips — NEW (light-red raised, small gold dot + charcoal text), Sale −40% (light-red raised, orange bold text), Out of Stock (flat chip, red text, button disabled).
+- **Product card anatomy (top to bottom):** background `#FBEDEA` (same as the page), `Neu / Raised`, radius 20 px → photo (3:4, radius 16 px) → wishlist heart (top-right over photo, small light-red raised circle) → badge (top-left) → product name (2 lines max, charcoal) → fabric/colour line (muted #555555) → price (bold deep classic red) + old price struck through (if on sale) → small "In Stock" (green) or "Out of Stock" (red) line.
+- **Bottom navigation:** light-red surface, 5 tabs with icon + label; active tab = inset pill (`Neu / Pressed`) + deep classic red icon and label; inactive tabs charcoal/grey icons.
 - **Search bar:** inset (`Neu / Pressed`), radius 24 px, charcoal placeholder text.
-- **Banners:** white raised surface (`Neu / Large`) with a 4 px gold left edge or a small gold icon — charcoal headline, no big colour blocks.
-- **Empty states:** simple illustration or icon on a white raised circle, one-line message ("Your cart is empty"), one primary button ("Start shopping").
-- **Loading:** skeleton shapes as soft INSET blocks in the shape of cards/images — never a blank white screen, never a spinner alone on a full page.
+- **Banners:** light-red raised surface (`Neu / Large`) with a 4 px gold left edge or a small gold icon — charcoal headline, no big colour blocks.
+- **Empty states:** simple illustration or icon on a light-red raised circle, one-line message ("Your cart is empty"), one primary button ("Start shopping").
+- **Loading:** skeleton shapes as soft INSET blocks in the shape of cards/images — never a blank light-red screen, never a spinner alone on a full page.
 
 ### 5.5 Contrast & accessibility — read this first
 
-Neumorphism is low-contrast by nature: a card and its background are the same colour, so text and state must do the work. Rules: all body text is charcoal `#222222` and all secondary text is `#555555` or darker — **never light-grey text on white**; minimum text size 12 sp; a pressed/selected state must ALWAYS change visibly (inset shadow AND maroon text / heavier weight), never shadow alone; do not rely on a shadow to mark a boundary — active tabs, selected chips and the primary button must also differ in colour or weight; check every screen at low screen brightness and in sunlight — if a button or card disappears, darken the shadow (`#D1D9E6`) or add maroon text, never add a border.
-
----
+Neumorphism is low-contrast by nature: a card and its background are the same colour, so text and state must do the work. Rules: all body text is charcoal `#222222` and all secondary text is `#555555` or darker — **never light-grey text on light red**; minimum text size 12 sp; a pressed/selected state must ALWAYS change visibly (inset shadow AND deep-red text / heavier weight), never shadow alone; do not rely on a shadow to mark a boundary — active tabs, selected chips and the primary button must also differ in colour or weight; check every screen at low screen brightness and in sunlight — if a button or card disappears, darken the shadow (`#E3C4BE`) or add deep-red text, never add a border.
 
 ## 6. SCREEN-BY-SCREEN WIREFRAMES (12 KEY SCREENS — TOP TO BOTTOM)
 
 Draw/build these first; the other 20 screens follow the same patterns. All screens: 16 px side padding, no content touches the screen edge.
 
 ### 6.1 Splash
-Status bar → centred Dhaka Mart logo (maroon logo on a white raised surface) → small tagline "Luxury Fashion & Lifestyle" in charcoal → thin gold loading bar. Auto-advances in 2 seconds.
+Status bar → centred Dhaka Mart logo (deep classic red logo on a light-red raised surface) → small tagline "Luxury Fashion & Lifestyle" in charcoal → thin gold loading bar. Auto-advances in 2 seconds.
 
 ### 6.2 Onboarding (1 of 3)
-Skip (top-right) → large illustration/photo → headline (28 sp) → one-line description → dot indicator (3 dots) → Next button (raised white, maroon text) → on screen 3 the button reads "Start Shopping".
+Skip (top-right) → large illustration/photo → headline (28 sp) → one-line description → dot indicator (3 dots) → Next button (raised light-red, deep classic red text) → on screen 3 the button reads "Start Shopping".
 
 ### 6.3 Home
-Status bar → top bar: logo left, search icon, wishlist icon, cart icon with count badge → hero banner (white raised banner, `Neu / Large`, 16 px margins, charcoal headline + small gold accent + "Shop Now" raised button with maroon text) → "Shop by Category" horizontal tiles (Saree, Bridal, Dress, New In) → "New In" product grid (2 columns) → "Festive Edit" banner → "Shop by Occasion" chips/cards (Wedding, Party, Festive) → "Best Sellers" horizontal product cards → "Visit Our Outlets" strip (3 outlet cards with Call button) → floating WhatsApp button (bottom-right) → bottom navigation.
+Status bar → top bar: logo left, search icon, wishlist icon, cart icon with count badge → hero banner (light-red raised banner, `Neu / Large`, 16 px margins, charcoal headline + small gold accent + "Shop Now" raised button with deep classic red text) → "Shop by Category" horizontal tiles (Saree, Bridal, Dress, New In) → "New In" product grid (2 columns) → "Festive Edit" banner → "Shop by Occasion" chips/cards (Wedding, Party, Festive) → "Best Sellers" horizontal product cards → "Visit Our Outlets" strip (3 outlet cards with Call button) → floating WhatsApp button (bottom-right) → bottom navigation.
 
 ### 6.4 Category grid (e.g. Kanchipuram)
 Back arrow + category name + result count ("128 products") → search icon → Sort + Filter buttons row → 2-column product grid (product cards as in Section 5.4) → infinite scroll / "Load more".
 
 ### 6.5 Product detail — example: Magenta Soft Silk Kanchipuram Saree, Tk 3,650, SKU DM-KS-MSS-31
-Back + share + heart icons over the photo → photo carousel with dots (tap = gallery/zoom) → badge "New" → product name → rating stars + review count → price Tk 3,650 (old price struck through if on sale) → colour selector (swatches) → stock line "In Stock" (green) → quantity stepper (− 1 +) → fabric/care details (Fabric, Blouse piece, Length — only facts from the product tag / Excel file) → delivery info (Inside Dhaka 2–3 days) → "Add to Cart" (raised, charcoal text) + "Buy Now" (raised, maroon bold text) sticky at the bottom → "You may also like" grid below.
+Back + share + heart icons over the photo → photo carousel with dots (tap = gallery/zoom) → badge "New" → product name → rating stars + review count → price Tk 3,650 (old price struck through if on sale) → colour selector (swatches) → stock line "In Stock" (green) → quantity stepper (− 1 +) → fabric/care details (Fabric, Blouse piece, Length — only facts from the product tag / Excel file) → delivery info (Inside Dhaka 2–3 days) → "Add to Cart" (raised, charcoal text) + "Buy Now" (raised, deep classic red bold text) sticky at the bottom → "You may also like" grid below.
 
 ### 6.6 Search
 Search field (auto-focused, with clear ×) → "Recent searches" list with × to delete each → "Popular searches" chips (Kanchipuram, Bridal, Jamdani, Party Saree) → live suggestions appear under the field as you type (product names + small thumbnails).
 
 ### 6.7 Cart
-Title "My Cart (3)" → item rows: thumbnail, name, colour, price, quantity stepper, remove × → promo code field (to confirm with the shop: which coupons run) → price summary (Subtotal, Delivery — to confirm, Total in Tk) → "Proceed to Checkout" (raised, maroon text) button → "Continue shopping" ghost button → empty state if no items.
+Title "My Cart (3)" → item rows: thumbnail, name, colour, price, quantity stepper, remove × → promo code field (to confirm with the shop: which coupons run) → price summary (Subtotal, Delivery — to confirm, Total in Tk) → "Proceed to Checkout" (raised, deep classic red text) button → "Continue shopping" ghost button → empty state if no items.
 
 ### 6.8 Checkout — Address + Delivery + Payment (3 steps, one screen each or one scrolling screen)
 Step indicator (1 Address → 2 Delivery → 3 Payment) → Address: name, phone, full address, city/district dropdown, "Save this address" toggle → Delivery: radio list — Inside Dhaka 2–3 days / Outside Dhaka 2–4 days / International 7 days (charge shown per option — to confirm) → Payment: radio list — bKash / Nagad / Cash on Delivery (to confirm), with the total in Tk shown above the "Place Order" button.
@@ -252,8 +255,8 @@ Profile header (name, phone, Edit) → menu rows: My Orders, My Addresses, My Wi
 The tool must use these files as its ONLY source of product truth:
 
 1. **`Dhaka-Mart-Products-Real-Data-2026-12-08.xlsx`** — 59 real products read from LIVE dhakamart.fashion product pages on 8 December 2026. Sheet "Products" has: Product Name, Category, Colour, Fabric, Price (Tk), SKU, Tags / Barcode, Stock Status, Image URL, Product URL, Source / Checked. Sheet "Categories" has category counts from the sitemap. Sheet "Outlets" has the 3 outlets, hotline, email and delivery times. Sheet "Notes" explains the data rules and the 1 product left out (its live page returns HTTP 500).
-   - How to use it: convert the "Products" sheet to JSON (one object per row, same field names) and serve it from the Rust/Axum backend as the catalogue. Use the "Image URL" values for product photos unless the local images below are provided instead. Use the "Outlets" sheet for the Outlets screens.
+   - How to use it: convert the "Products" sheet to JSON (one object per row, same field names) and serve it from the Rust backend as the catalogue. The FULL catalogue is `api/products.json` — 914 real products in 28 categories, scraped from the live sitemap (the Excel file is the verified 59-product subset with hand-checked fields). Use the "Image URL" values for product photos unless the local images below are provided instead. Use the "Outlets" sheet for the Outlets screens.
 2. **`Dhaka-Mart-Saree-App-Images.zip`** (folder `saree-app-images/`) — the main product photos of the first 12 products in the Excel file, original filenames, downloaded from the live site. Use these as the product images for those 12 products; for the other products use their Image URL from the Excel file.
 3. **Rule:** if a product field is blank in the Excel file, leave it blank in the app. Never fill a blank with a guess. Never add a product that is not in the Excel file.
 
-**Now build the app: Rust + Dioxus (Android APK first), Axum backend serving the Excel data as JSON, white neumorphism theme with the exact tokens in Section 5, all 32 screens, all 7 flows, MVP scope only.**
+**Now build the app: Kotlin + Jetpack Compose UI with a Rust core (JNI), Rust/Axum backend serving the product data as JSON, GitHub Actions auto-release of the arm64 APK on every push to main (Section 2.1), light-red neumorphism theme with old-classic vibe and the exact tokens in Section 5, all 32 screens, all 7 flows, MVP scope only.**

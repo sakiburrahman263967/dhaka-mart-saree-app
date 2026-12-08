@@ -1,11 +1,15 @@
 # Dhaka Mart Saree App
 
 Saree shopping app for [Dhaka Mart](https://dhakamart.fashion) — Android-first,
-white neumorphism theme (maroon + gold accents).
+light-red neumorphism theme, old-classic vibe (deep classic red + gold accents).
+
+Built in Kotlin + Jetpack Compose with a Rust core (JNI). GitHub Actions builds
+the arm64 APK and auto-releases it on every push to `main` — see the master
+prompt, Section 2.1. **Do not build this in AI Studio** (web-only, cannot make an APK).
 
 | Layer | Technology |
 |---|---|
-| App UI | Rust + Dioxus (Android APK first, one codebase) |
+| App UI | Kotlin + Jetpack Compose, Rust core via JNI (Android APK) |
 | API server | Rust + Axum (`api/`) — `cargo run` |
 | Scraper | Python 3 (`api/scrape_products.py`) — the scraper stays Python; only the server is Rust |
 | Data | Real products scraped from the live website — no invented products |
